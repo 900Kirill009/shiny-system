@@ -8,11 +8,12 @@ import android.net.Uri
 import android.view.View
 import android.widget.RemoteViews
 import ru.cu.deadlines.R
-import ru.cu.deadlines.model.Entry
+import ru.cu.deadlines.model.DeadlineFilters
 import ru.cu.deadlines.model.Snapshot
 import ru.cu.deadlines.model.WidgetLogic
 import ru.cu.deadlines.storage.CacheStore
 import ru.cu.deadlines.storage.RefreshState
+import ru.cu.deadlines.storage.SettingsStore
 import java.time.Instant
 import java.time.ZoneId
 
@@ -30,28 +31,36 @@ object WidgetRenderer {
         val cache = CacheStore(context)
         val snapshot = cache.read()
         val now = Instant.now()
+        val filters = SettingsStore(context).filters
 
         views.setTextViewText(
             R.id.updated,
             WidgetLogic.updatedLabel(snapshot?.fetchedAt, now, ZoneId.systemDefault())
         )
-        views.removeAllViews(R.id.rows)
 
-        val rows = snapshot?.let { WidgetLogic.upcoming(it.entries, now, rowsFor(context, manager, widgetId)) }
-            ?: emptyList()
+        val rows = snapshot?.let {
+            WidgetLogic.upcoming(it.entries, now, Int.MAX_VALUE, filters)
+        } ?: emptyList()
 
         if (rows.isEmpty()) {
+            views.setViewVisibility(R.id.list, View.GONE)
             views.setViewVisibility(R.id.message, View.VISIBLE)
-            views.setTextViewText(R.id.message, emptyMessage(context, cache))
+            views.setTextViewText(R.id.message, emptyMessage(context, cache, snapshot, now, filters))
         } else {
+            views.setViewVisibility(R.id.list, View.VISIBLE)
             views.setViewVisibility(R.id.message, View.GONE)
-            rows.forEach { entry ->
-                views.addView(R.id.rows, rowViews(context, entry, now))
-            }
         }
 
+        val adapter = Intent(context, DeadlinesWidgetService::class.java).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+            data = Uri.parse("cu-deadlines://widget/$widgetId")
+        }
+        views.setRemoteAdapter(R.id.list, adapter)
+        views.setPendingIntentTemplate(R.id.list, openTemplatePendingIntent(context))
         views.setOnClickPendingIntent(R.id.refresh, refreshPendingIntent(context))
+
         manager.updateAppWidget(widgetId, views)
+        manager.notifyAppWidgetViewDataChanged(widgetId, R.id.list)
     }
 
     fun renderStatus(context: Context, manager: AppWidgetManager, widgetId: Int) {
@@ -59,13 +68,14 @@ object WidgetRenderer {
         val cache = CacheStore(context)
         val snapshot = cache.read()
         val now = Instant.now()
+        val filters = SettingsStore(context).filters
 
         views.setTextViewText(
             R.id.updated,
             WidgetLogic.updatedLabel(snapshot?.fetchedAt, now, ZoneId.systemDefault())
         )
 
-        val counts = snapshot?.let { WidgetLogic.counts(it.entries, now) }
+        val counts = snapshot?.let { WidgetLogic.counts(it.entries, now, filters) }
         views.setTextViewText(R.id.pending, (counts?.pending ?: 0).toString())
         views.setTextViewText(R.id.pending_label, "не начато")
         views.setTextViewText(R.id.in_progress, (counts?.inProgress ?: 0).toString())
@@ -76,37 +86,35 @@ object WidgetRenderer {
         views.setTextViewText(R.id.on_review_label, "на проверке")
 
         val nearest = when {
-            snapshot == null -> emptyMessage(context, cache)
-            else -> WidgetLogic.nearestLabel(snapshot.entries, now)
+            snapshot == null -> emptyMessage(context, cache, null, now, filters)
+            else -> WidgetLogic.nearestLabel(snapshot.entries, now, filters)
         }
         views.setTextViewText(R.id.nearest, nearest)
         views.setOnClickPendingIntent(R.id.refresh, refreshPendingIntent(context))
         manager.updateAppWidget(widgetId, views)
     }
 
-    private fun rowViews(context: Context, entry: Entry, now: Instant): RemoteViews {
-        val row = RemoteViews(context.packageName, R.layout.widget_row_deadline)
-        row.setTextViewText(R.id.title, entry.title)
-        row.setTextViewText(R.id.sub, WidgetLogic.subtitle(entry))
-        row.setTextViewText(R.id.left, WidgetLogic.humanRemaining(entry.deadline, now))
-        row.setTextViewText(R.id.state, WidgetLogic.stateLabel(entry, now))
-        row.setOnClickPendingIntent(R.id.title, openPendingIntent(context, entry))
-        return row
-    }
-
-    private fun emptyMessage(context: Context, cache: CacheStore): String = when (cache.state()) {
-        RefreshState.SESSION_EXPIRED -> context.getString(R.string.widget_session_expired)
-        RefreshState.NEVER -> context.getString(R.string.widget_empty)
-        RefreshState.ERROR -> cache.lastError()?.let { "Ошибка: $it" }
-            ?: context.getString(R.string.widget_empty)
-        RefreshState.OK -> context.getString(R.string.widget_empty)
-    }
-
-    private fun rowsFor(context: Context, manager: AppWidgetManager, widgetId: Int): Int {
-        val options = manager.getAppWidgetOptions(widgetId)
-        val heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
-        val fit = ((heightDp - 46) / 22).coerceIn(1, 6)
-        return fit
+    private fun emptyMessage(
+        context: Context,
+        cache: CacheStore,
+        snapshot: Snapshot?,
+        now: Instant,
+        filters: DeadlineFilters,
+    ): String {
+        val state = cache.state()
+        if (snapshot != null && state == RefreshState.OK) {
+            val all = snapshot.entries.count { it.deadline != null }
+            if (all > 0 && filters.apply(snapshot.entries, now).isEmpty()) {
+                return "Под фильтры ничего не подходит: работ $all. Настройте фильтры в приложении."
+            }
+        }
+        return when (state) {
+            RefreshState.SESSION_EXPIRED -> context.getString(R.string.widget_session_expired)
+            RefreshState.NEVER -> context.getString(R.string.widget_empty)
+            RefreshState.ERROR -> cache.lastError()?.let { "Ошибка: $it" }
+                ?: context.getString(R.string.widget_empty)
+            RefreshState.OK -> context.getString(R.string.widget_empty)
+        }
     }
 
     private fun refreshPendingIntent(context: Context): PendingIntent {
@@ -121,24 +129,21 @@ object WidgetRenderer {
         )
     }
 
-    private fun openPendingIntent(context: Context, entry: Entry): PendingIntent {
-        val url = entry.url() ?: APP_URL
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    /**
+     * Шаблон клика по строке: строки подставляют свой адрес через fill-in intent,
+     * поэтому одно PendingIntent открывает разные страницы работ.
+     */
+    private fun openTemplatePendingIntent(context: Context): PendingIntent {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://my.centraluniversity.ru/learn")).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         return PendingIntent.getActivity(
             context,
-            entry.exerciseId.hashCode(),
+            42,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
     }
 
-    private fun Entry.url(): String? {
-        if (courseId.isBlank()) return null
-        return "$APP_URL/student/courses/$courseId"
-    }
-
     const val ACTION_REFRESH = "ru.cu.deadlines.action.REFRESH"
-    const val APP_URL = "https://my.centraluniversity.ru"
 }

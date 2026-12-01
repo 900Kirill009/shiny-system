@@ -1,10 +1,12 @@
 package ru.cu.deadlines.data
 
+import ru.cu.deadlines.model.DeadlineFilters
 import ru.cu.deadlines.model.CachedLongread
 import ru.cu.deadlines.model.Course
 import ru.cu.deadlines.model.Entry
 import ru.cu.deadlines.model.LmsParse
 import ru.cu.deadlines.model.Snapshot
+import ru.cu.deadlines.model.TaskStatus
 import ru.cu.deadlines.model.toEntry
 import ru.cu.deadlines.net.Http
 import ru.cu.deadlines.net.LmsClient
@@ -48,6 +50,7 @@ internal class Budget(private val max: Int) {
 class SnapshotRepository(
     private val session: SessionStore,
     private val cache: CacheStore,
+    private val filtersProvider: () -> DeadlineFilters = { DeadlineFilters.DEFAULT },
     private val clientFactory: (String) -> LmsClient = { cookie ->
         LmsClient(Http(cookieProvider = { cookie }))
     },
@@ -86,7 +89,10 @@ class SnapshotRepository(
             if (!budget.take()) break
             runCatching { client.overview(course.id) }
                 .onSuccess { body ->
-                    fresh.addAll(LmsParse.exercises(body, course.id, course.name).map { it.toEntry() })
+                    fresh.addAll(
+                        LmsParse.exercises(body, course.id, course.name, course.isArchived)
+                            .map { it.toEntry() }
+                    )
                 }
         }
 
@@ -99,6 +105,7 @@ class SnapshotRepository(
                     status = old.status,
                     score = old.score,
                     lateDays = old.lateDays,
+                    statusError = old.statusError,
                 )
             } else {
                 entry
@@ -109,8 +116,8 @@ class SnapshotRepository(
 
         val windowStart = now.minus(WINDOW_PAST)
         val windowEnd = now.plus(WINDOW_FUTURE)
-        val candidates = entries
-            .filter { it.deadline != null }
+        val filters = filtersProvider()
+        val candidates = filters.apply(entries, now)
             .filter { d -> !d.deadline!!.isBefore(windowStart) && !d.deadline!!.isAfter(windowEnd) }
             .sortedBy { abs(Duration.between(now, it.deadline!!).toMinutes()) }
 
@@ -118,24 +125,46 @@ class SnapshotRepository(
         for (candidate in candidates) {
             if (tasksFetched >= MAX_TASKS || budget.exhausted) break
 
-            val taskId = candidate.taskId
-                ?: resolveTaskId(client, candidate, longreads, now, budget)
-                ?: continue
+            val lookup = candidate.taskId
+                ?.let { TaskLookup(it, loaded = true) }
+                ?: resolveTask(client, candidate, longreads, now, budget)
+            val index = entries.indexOfFirst { it.exerciseId == candidate.exerciseId }
+
+            val taskId = lookup.taskId
+            if (taskId == null) {
+                // Материалы загрузились, а задачи с таким названием нет —
+                // это обычно работа другой группы или другого преподавателя.
+                if (index >= 0 && lookup.loaded) {
+                    entries[index] = entries[index].copy(taskId = null, statusError = ERR_NOT_FOUND)
+                }
+                continue
+            }
 
             if (!budget.take()) break
             val info = runCatching { client.task(taskId) }.getOrNull() ?: continue
             tasksFetched++
 
             val parsed = LmsParse.task(info) ?: continue
-            if (parsed.exerciseId != null && parsed.exerciseId != candidate.exerciseId) continue
+            if (parsed.exerciseId != null && parsed.exerciseId != candidate.exerciseId) {
+                if (index >= 0) {
+                    entries[index] = entries[index].copy(
+                        taskId = null,
+                        status = TaskStatus.UNKNOWN,
+                        score = null,
+                        lateDays = null,
+                        statusError = ERR_OTHER_GROUP,
+                    )
+                }
+                continue
+            }
 
-            val index = entries.indexOfFirst { it.exerciseId == candidate.exerciseId }
             if (index < 0) continue
             entries[index] = entries[index].copy(
                 taskId = taskId,
                 status = parsed.status,
                 score = parsed.score,
                 lateDays = parsed.lateDays,
+                statusError = null,
             )
         }
 
@@ -165,27 +194,34 @@ class SnapshotRepository(
     /**
      * taskId живёт только в материалах лонгрида и меняется редко,
      * поэтому карта «название работы → taskId» кэшируется на сутки.
+     * [TaskLookup.loaded] = материалы реально прочитаны, поэтому «не нашли»
+     * означает чужую работу, а не сетевой сбой.
      */
-    private fun resolveTaskId(
+    private fun resolveTask(
         client: LmsClient,
         entry: Entry,
         longreads: MutableMap<String, CachedLongread>,
         now: Instant,
         budget: Budget,
-    ): String? {
+    ): TaskLookup {
         val cached = longreads[entry.longreadId]
         val cacheFresh = cached != null && Duration.between(cached.fetchedAt, now) < LONGREAD_TTL
 
-        val byName: Map<String, String> = if (cacheFresh) {
-            cached!!.tasksByName
+        val byName: Map<String, String>
+        val loaded: Boolean
+        if (cacheFresh) {
+            byName = cached!!.tasksByName
+            loaded = true
         } else {
             val tasks = mutableMapOf<String, String>()
+            var pagesLoaded = 0
             var offset = 0
             for (page in 0 until MAX_MATERIAL_PAGES) {
                 if (!budget.take()) break
                 val body = runCatching {
                     client.materials(entry.longreadId, limit = MATERIAL_PAGE, offset = offset)
                 }.getOrNull() ?: break
+                pagesLoaded++
                 val items = LmsParse.materialTasks(body)
                 items.forEach { if (it.name.isNotBlank()) tasks[it.name.trim()] = it.taskId }
                 offset += items.size
@@ -197,18 +233,27 @@ class SnapshotRepository(
                 }
                 if (!hasMore) break
             }
-            longreads[entry.longreadId] = CachedLongread(fetchedAt = now, tasksByName = tasks)
-            tasks
+            // Пустой ответ из-за сбоя не кэшируем: иначе «работа не найдена» врёт сутки.
+            if (pagesLoaded > 0) longreads[entry.longreadId] = CachedLongread(fetchedAt = now, tasksByName = tasks)
+            byName = tasks
+            loaded = pagesLoaded > 0
         }
 
         val key = entry.title.trim()
-        byName[key]?.let { return it }
-        byName.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.let { return it.value }
-        if (byName.size == 1) return byName.values.first()
-        return null
+        byName[key]?.let { return TaskLookup(it, loaded) }
+        byName.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }
+            ?.let { return TaskLookup(it.value, loaded) }
+        if (byName.size == 1) return TaskLookup(byName.values.first(), loaded)
+        return TaskLookup(null, loaded)
     }
 
+    /** Результат поиска задачи в материалах лонгрида. */
+    private data class TaskLookup(val taskId: String?, val loaded: Boolean)
+
     companion object {
+        const val ERR_NOT_FOUND = "работа не найдена в материалах"
+        const val ERR_OTHER_GROUP = "задание другой группы"
+
         const val MAX_REQUESTS = 90
         const val MAX_TASKS = 30
         const val MAX_COURSES = 10

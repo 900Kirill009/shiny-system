@@ -1,5 +1,7 @@
 package ru.cu.deadlines.notify
 
+import ru.cu.deadlines.model.DeadlineFilters
+import ru.cu.deadlines.model.DeepLink
 import ru.cu.deadlines.model.Entry
 import ru.cu.deadlines.model.WidgetLogic
 import java.time.Duration
@@ -9,6 +11,7 @@ data class Reminder(
     val key: String,
     val title: String,
     val text: String,
+    val link: String? = null,
 )
 
 /**
@@ -20,12 +23,18 @@ object ReminderLogic {
 
     val THRESHOLDS: List<Duration> = listOf(Duration.ofHours(24), Duration.ofHours(3))
 
-    fun due(entries: List<Entry>, now: Instant, alreadySent: Set<String>): List<Reminder> {
+    fun due(
+        entries: List<Entry>,
+        now: Instant,
+        alreadySent: Set<String>,
+        filters: DeadlineFilters = DeadlineFilters.DEFAULT,
+    ): List<Reminder> {
         val result = mutableListOf<Reminder>()
         for (entry in entries) {
             val deadline = entry.deadline ?: continue
             if (!deadline.isAfter(now)) continue
             if (entry.status.isHandedIn) continue
+            if (!filters.allows(entry, now)) continue
 
             val remaining = Duration.between(now, deadline)
             val threshold = THRESHOLDS.filter { remaining <= it }.minOrNull() ?: continue
@@ -37,6 +46,7 @@ object ReminderLogic {
                 title = "Дедлайн ${label(threshold)}",
                 text = "${entry.title} · ${entry.courseName}\n" +
                     "Сдать ${WidgetLogic.humanRemaining(deadline, now)}",
+                link = DeepLink.exercise(entry),
             )
         }
         return result

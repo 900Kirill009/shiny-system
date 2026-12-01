@@ -58,7 +58,7 @@ class WidgetLogicTest {
             entry("5", now.minus(Duration.ofDays(1)), TaskStatus.IN_PROGRESS),
             entry("6", null, TaskStatus.NOT_STARTED),
         )
-        val counts = WidgetLogic.counts(entries, now)
+        val counts = WidgetLogic.counts(entries, now, DeadlineFilters(hideHandedIn = false, hideArchivedCourses = false))
         assertEquals(1, counts.pending)
         assertEquals(1, counts.inProgress)
         assertEquals(1, counts.overdue)

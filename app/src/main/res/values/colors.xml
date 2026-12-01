@@ -8,4 +8,10 @@
     <color name="widget_ok">#15803D</color>
     <color name="widget_chip_bg">#EFF6FF</color>
     <color name="widget_stroke">#E2E8F0</color>
+    <color name="widget_severity_0">#16A34A</color>
+    <color name="widget_severity_1">#84CC16</color>
+    <color name="widget_severity_2">#F59E0B</color>
+    <color name="widget_severity_3">#F97316</color>
+    <color name="widget_severity_4">#DC2626</color>
+    <color name="widget_severity_unknown">#94A3B8</color>
 </resources>
