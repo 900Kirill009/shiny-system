@@ -7,13 +7,15 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import ru.cu.deadlines.R
 import ru.cu.deadlines.model.Snapshot
 import ru.cu.deadlines.storage.CacheStore
-import ru.cu.deadlines.ui.SetupActivity
+import ru.cu.deadlines.storage.SettingsStore
+import ru.cu.deadlines.ui.MainActivity
 import java.time.Instant
 
 /** Только напоминания о дедлайнах: за сутки и за три часа. Без оценок. */
@@ -38,7 +40,8 @@ object Notifications {
 
     fun fire(context: Context, snapshot: Snapshot) {
         val cache = CacheStore(context)
-        val due = ReminderLogic.due(snapshot.entries, Instant.now(), cache.notifiedKeys())
+        val filters = SettingsStore(context).filters
+        val due = ReminderLogic.due(snapshot.entries, Instant.now(), cache.notifiedKeys(), filters)
         if (due.isEmpty()) return
 
         ensureChannel(context)
@@ -60,10 +63,11 @@ object Notifications {
     }
 
     private fun show(context: Context, reminder: Reminder) {
+        val target = reminder.link?.let { intentForUrl(it) } ?: Intent(context, MainActivity::class.java)
         val open = PendingIntent.getActivity(
             context,
-            0,
-            Intent(context, SetupActivity::class.java),
+            reminder.key.hashCode(),
+            target,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
@@ -83,4 +87,7 @@ object Notifications {
             // Пользователь выключил уведомления — молча пропускаем.
         }
     }
+
+    private fun intentForUrl(url: String): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

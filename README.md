@@ -12,10 +12,14 @@
 
 ## Вход
 
-Два способа, оба в одном экране приложения:
+Основной способ — **вставить cookie вручную**: в браузере на компьютере
+F12 → Application → Cookies → `my.centraluniversity.ru` → значение `bff.cookie`
+(либо просто весь заголовок `Cookie` из Network). Вставлять можно как чистое
+значение, так и строку `bff.cookie=...` — имя cookie и `=` приложение отрежет само.
 
-1. **Страница входа** — приложение открывает обычную страницу CU, вы входите как в браузере и нажимаете «Готово».
-2. **Вставить cookie вручную** — для тестов удобнее: копируете заголовок `Cookie` из браузера на компьютере (F12 → Network → любой запрос к `my.centraluniversity.ru` → заголовок `Cookie`) и вставляете строкой.
+**Вход через страницу CU** (WebView) — необязательный запасной вариант: открывается
+только по отдельной кнопке «Войти через страницу CU», а не по умолчанию. Домен один
+(`my.centraluniversity.ru`), файлы, мосты в JS, сторонние cookie и HTTP отключены.
 
 Перед сохранением приложение проверяет cookie живым запросом к
 `GET /micro-lms/students/me`. Cookie лежит в `EncryptedSharedPreferences`
@@ -24,7 +28,7 @@
 ## Сборка
 
 ```bash
-# нужен JDK 17+ и Android SDK с platform 35 и build-tools 35
+# нужен JDK 17+ и Android SDK с platform 37 и build-tools 37
 ANDROID_HOME=/opt/android-sdk ./gradlew :app:assembleDebug
 # APK: app/build/outputs/apk/debug/app-debug.apk
 ```
@@ -32,7 +36,8 @@ ANDROID_HOME=/opt/android-sdk ./gradlew :app:assembleDebug
 Проверки:
 
 ```bash
-./gradlew :app:testDebugUnitTest     # 30+ тестов на JVM
+./gradlew :app:testDebugUnitTest     # 49 тестов на JVM
+./gradlew :app:lintDebug             # 0 ошибок
 python3 scripts/inventory.py         # обновить docs/endpoints.md из спеки
 ```
 
@@ -49,14 +54,53 @@ python3 scripts/inventory.py         # обновить docs/endpoints.md из �
 - Уведомлений и push в API нет — напоминания строятся на телефоне из
   уже скачанных данных. Android не даёт фоновому обновлению работать чаще
   раза в 15 минут, поэтому напоминание может прийти с задержкой до 15 минут.
+- **Фильтры** дедлайнов (`model/DeadlineFilters.kt`, настраиваются на экране приложения
+  и сохраняются в настройках): просрочка больше 7 суток не показывается, горизонт
+  «вперёд» (по умолчанию 30 дней), скрытие сданного и архивных курсов. По умолчанию
+  также скрыты работы с ошибкой статуса (`statusError`: задания другой группы или
+  другой преподаватель) и аудиторная работа — квизы, семинары, «аудиторные» задания;
+  оба фильтра возвращаются переключателем. Фильтры применяются одинаково к виджетам,
+  напоминаниям и списку.
+- **Значимость работы** строится на `activity.weight` из LMS. Вес общий на весь тип,
+  поэтому доля одной работы = вес / число работ этого типа за семестр; число работ
+  вводится вручную в карточке «Значимость работ» (ключ — курс + тип). Пока число не
+  указано, вместо процента выводится «вес: укажите кол-во», а полоса остаётся серой.
+  Цветовая полоса слева от дедлайна: зелёная — спокойно, жёлтая/оранжевая — ближе,
+  красная — горит; уровень растёт с долей работы и уменьшением срока
+  (`model/ActivityWeight.kt`).
+- **Виджет дедлайнов** — `ListView` внутри `RemoteViews` (`widget/DeadlinesWidgetService.kt`):
+  показывает все работы горизонта фильтров и прокручивается, если высоты виджета
+  не хватает; число строк больше не ограничено шестью.
+- **Нажатие на дедлайн** открывает страницу работы в LMS:
+  `/learn/courses/view/actual/{course}/themes/{theme}/longreads/{longread}`.
 - Кэш — один файл `snapshot.json` в приватной папке приложения, TTL 15 минут.
   Виджет всегда показывает время снимка, чтобы не выглядеть свежее, чем он есть.
+
+## Отчёт по дедлайнам в Termux
+
+`scripts/deadlines.py` — отдельный скрипт без зависимостей: печатает всё, что есть
+в API по работам в окне ±14 дней (по умолчанию), чтобы настраивать фильтры и
+сортировку по реальным данным. Cookie спрашивается скрытым вводом (`getpass`) и
+живёт только в памяти процесса: ничего не пишется на диск, не попадает в историю
+команд и не выводится на экран.
+
+```bash
+pkg install python        # один раз
+python3 scripts/deadlines.py                    # окно ±14 дней, со статусами
+python3 scripts/deadlines.py --days 7           # окно ±7 дней
+python3 scripts/deadlines.py --no-status        # без оценок и lateDays, быстрее
+python3 scripts/deadlines.py --json report.json # плюс машинный дамп (cookie не пишется)
+```
+
+Проверки скрипта: `python3 scripts/test_deadlines.py` (15 тестов на локальном
+HTTP-сервере, настоящий LMS не нужен).
 
 ## Структура
 
 ```
 spec/            зафиксированная копия OpenAPI LMS + SOURCE.md (commit, sha256)
 scripts/         inventory.py — инвентарь эндпоинтов → docs/endpoints.md
+                 deadlines.py — полный отчёт по дедлайнам для Termux
 docs/            endpoints.md (сгенерирован)
 preview/         widget.html — макет виджетов для браузера
 app/src/main/java/ru/cu/deadlines/
@@ -67,6 +111,6 @@ app/src/main/java/ru/cu/deadlines/
   widget/        RemoteViews-рендер и AppWidgetProvider'ы
   work/          WorkManager: 15 минут + ручное обновление
   notify/        ReminderLogic (чистая логика) + Notifications
-  ui/            SetupActivity: страница входа или ручная cookie
+  ui/            MainActivity (Compose): список, фильтры, вход по cookie; WebLoginActivity — запасной вход
 app/src/test/    JVM-тесты, включая контракт со спекой
 ```

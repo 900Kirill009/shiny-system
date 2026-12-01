@@ -25,6 +25,7 @@ class SnapshotJsonTest {
                     kind = "Домашнее задание",
                     deadline = Instant.parse("2026-12-03T20:59:00Z"),
                     maxScore = 10.0,
+                    weight = 0.25,
                     taskId = "1468065",
                     status = TaskStatus.EVALUATED,
                     score = 8.5,
@@ -40,6 +41,7 @@ class SnapshotJsonTest {
                     kind = "Тест",
                     deadline = null,
                     maxScore = null,
+                    statusError = "работа не найдена в материалах",
                 ),
             ),
             longreads = mapOf(

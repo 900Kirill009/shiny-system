@@ -23,10 +23,15 @@ data class Entry(
     val kind: String,
     val deadline: Instant?,
     val maxScore: Double?,
+    val weight: Double? = null,
     val taskId: String? = null,
     val status: TaskStatus = TaskStatus.UNKNOWN,
     val score: Double? = null,
     val lateDays: Int? = null,
+    val themeId: String? = null,
+    val archived: Boolean = false,
+    /** Почему статус не получен: обычно работа другой группы или её нет в материалах. */
+    val statusError: String? = null,
 ) {
     fun isOverdue(now: Instant): Boolean {
         val d = deadline ?: return false
@@ -47,6 +52,9 @@ fun ExerciseRef.toEntry(): Entry = Entry(
     kind = kind,
     deadline = deadline,
     maxScore = maxScore,
+    weight = weight,
+    themeId = themeId,
+    archived = courseArchived,
 )
 
 /** Кэш материалов лонгрида: имя работы → taskId. */
@@ -68,17 +76,25 @@ object WidgetLogic {
     private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
     /** Порядок в виджете: сначала просроченное, потом ближайшее по времени. */
-    fun upcoming(entries: List<Entry>, now: Instant, limit: Int): List<Entry> =
-        entries
-            .filter { it.deadline != null }
+    fun upcoming(
+        entries: List<Entry>,
+        now: Instant,
+        limit: Int,
+        filters: DeadlineFilters = DeadlineFilters.DEFAULT,
+    ): List<Entry> =
+        filters.apply(entries, now)
             .sortedWith(
                 compareByDescending<Entry> { it.isOverdue(now) }
                     .thenBy { it.deadline }
             )
             .take(limit)
 
-    fun counts(entries: List<Entry>, now: Instant): Counts {
-        val live = entries.filter { it.deadline != null }
+    fun counts(
+        entries: List<Entry>,
+        now: Instant,
+        filters: DeadlineFilters = DeadlineFilters.DEFAULT,
+    ): Counts {
+        val live = filters.apply(entries, now)
         return Counts(
             pending = live.count { (it.status == TaskStatus.NOT_STARTED || it.status == TaskStatus.UNKNOWN) && !it.isOverdue(now) },
             inProgress = live.count { it.status == TaskStatus.IN_PROGRESS && !it.isOverdue(now) },
@@ -127,8 +143,12 @@ object WidgetLogic {
         return "обновлено ${then.format(timeFmt)} · $age"
     }
 
-    fun nearestLabel(entries: List<Entry>, now: Instant): String {
-        val next = entries.filter { it.deadline != null && it.deadline.isAfter(now) }
+    fun nearestLabel(
+        entries: List<Entry>,
+        now: Instant,
+        filters: DeadlineFilters = DeadlineFilters.DEFAULT,
+    ): String {
+        val next = filters.apply(entries, now).filter { it.deadline != null && it.deadline.isAfter(now) }
             .minByOrNull { it.deadline!! } ?: return "ближайший дедлайн: нет"
         val d = next.deadline!!
         val day = DateTimeFormatter.ofPattern("d MMM").withZone(ZoneId.systemDefault()).format(d)

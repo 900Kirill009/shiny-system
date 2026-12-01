@@ -44,7 +44,7 @@ class LmsParseTest {
                       "id": 48139,
                       "name": "Домашка 1",
                       "maxScore": 10,
-                      "activity": { "id": 7, "name": "Домашнее задание" },
+                      "activity": { "id": 7, "name": "Домашнее задание", "weight": 0.25 },
                       "deadline": "2026-12-03T23:59:00+03:00"
                     },
                     {
@@ -75,6 +75,7 @@ class LmsParseTest {
         assertEquals("Домашка 1", hw.title)
         assertEquals("Домашнее задание", hw.kind)
         assertEquals(10.0, hw.maxScore!!, 0.0001)
+        assertEquals(0.25, hw.weight!!, 0.0001)
         // Дедлайн приходит со смещением +03:00; ожидание строим из тех же чисел.
         val expected = java.time.OffsetDateTime.parse("2026-12-03T23:59:00+03:00").toInstant()
         assertEquals(expected, hw.deadline)

@@ -9,23 +9,6 @@
     <string name="widget_never_updated">ещё не обновлялось</string>
     <string name="widget_session_expired">Сессия истекла. Откройте приложение.</string>
     <string name="refresh">Обновить</string>
-    <string name="setup_title">Вход в CU</string>
-    <string name="setup_hint">Войдите как в браузере. Приложение запомнит сессию и будет показывать дедлайны.</string>
-    <string name="setup_done">Готово, сохранить</string>
-    <string name="setup_manual">Вставить cookie вручную</string>
-    <string name="setup_web">Войти на сайте</string>
-    <string name="setup_cookie_hint">Вставьте cookie из браузера (строка вида name=value; name2=value2)</string>
-    <string name="setup_checking">Проверяю сессию…</string>
-    <string name="setup_ok">Сессия работает</string>
-    <string name="setup_fail">Не получилось: %1$s</string>
-    <string name="setup_needs_cookie">Нужна строка cookie</string>
-    <string name="setup_cookie_help">Где взять: откройте my.centraluniversity.ru в браузере на компьютере, войдите, нажмите F12 → Network, выберите любой запрос к my.centraluniversity.ru и скопируйте значение заголовка Cookie (целиком, вида name=value; name2=value2). Пароль приложению не нужен.</string>
-    <string name="setup_state_web">Войдите на странице ниже, затем нажмите «Готово».</string>
-    <string name="setup_state_manual">Вставьте строку cookie из браузера и нажмите «Готово».</string>
-    <string name="setup_cookie_stored">cookie сохранена на телефоне</string>
-    <string name="setup_web_no_cookie">Сервер не отдал cookie для сохранения. Вставьте её вручную: «Вставить cookie вручную».</string>
-    <string name="setup_cookie_cleared">Cookie стёрта. Войдите заново.</string>
-    <string name="setup_logout">Выйти и стереть cookie</string>
     <string name="notif_channel_name">Напоминания о дедлайнах</string>
     <string name="notif_channel_desc">Предупреждения за сутки и за три часа до дедлайна</string>
 </resources>

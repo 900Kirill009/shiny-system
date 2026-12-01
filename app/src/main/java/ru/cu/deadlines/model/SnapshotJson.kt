@@ -9,7 +9,7 @@ object SnapshotJson {
 
     fun toJson(snapshot: Snapshot): String {
         val root = JSONObject()
-        root.put("version", 1)
+        root.put("version", 3)
         root.put("fetchedAt", snapshot.fetchedAt.toString())
 
         val entries = JSONArray()
@@ -25,10 +25,14 @@ object SnapshotJson {
                     .put("kind", e.kind)
                     .put("deadline", e.deadline?.toString() ?: JSONObject.NULL)
                     .put("maxScore", e.maxScore ?: JSONObject.NULL)
+                    .put("weight", e.weight ?: JSONObject.NULL)
                     .put("taskId", e.taskId ?: JSONObject.NULL)
                     .put("status", e.status.name)
                     .put("score", e.score ?: JSONObject.NULL)
                     .put("lateDays", e.lateDays ?: JSONObject.NULL)
+                    .put("themeId", e.themeId ?: JSONObject.NULL)
+                    .put("archived", e.archived)
+                    .put("statusError", e.statusError ?: JSONObject.NULL)
             )
         }
         root.put("entries", entries)
@@ -66,11 +70,15 @@ object SnapshotJson {
                     kind = o.optString("kind"),
                     deadline = if (o.isNull("deadline")) null else Instant.parse(o.getString("deadline")),
                     maxScore = if (o.isNull("maxScore")) null else o.getDouble("maxScore"),
+                    weight = if (o.isNull("weight")) null else o.getDouble("weight"),
                     taskId = if (o.isNull("taskId")) null else o.getString("taskId"),
                     status = runCatching { TaskStatus.valueOf(o.optString("status")) }
                         .getOrDefault(TaskStatus.UNKNOWN),
                     score = if (o.isNull("score")) null else o.getDouble("score"),
                     lateDays = if (o.isNull("lateDays")) null else o.getInt("lateDays"),
+                    themeId = if (o.isNull("themeId")) null else o.optString("themeId").takeIf { it.isNotBlank() },
+                    archived = o.optBoolean("archived", false),
+                    statusError = if (o.isNull("statusError")) null else o.optString("statusError").takeIf { it.isNotBlank() },
                 )
             }
             val longreadsObj = root.optJSONObject("longreads") ?: JSONObject()

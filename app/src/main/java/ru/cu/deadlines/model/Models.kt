@@ -49,6 +49,11 @@ data class ExerciseRef(
     val kind: String,
     val deadline: Instant?,
     val maxScore: Double?,
+    /** Вес типа работы (доля в оценке за семестр) из activity.weight. */
+    val weight: Double? = null,
+    /** Тема курса — нужна для прямой ссылки на страницу работы. */
+    val themeId: String? = null,
+    val courseArchived: Boolean = false,
 )
 
 /** Задача из материалов лонгрида: здесь появляется taskId. */
@@ -89,11 +94,17 @@ object LmsParse {
         }
 
     /** themes[].longreads[].exercises[] → плоский список работ с дедлайнами. */
-    fun exercises(body: JSONObject, courseId: String, courseName: String): List<ExerciseRef> {
+    fun exercises(
+        body: JSONObject,
+        courseId: String,
+        courseName: String,
+        courseArchived: Boolean = false,
+    ): List<ExerciseRef> {
         val result = mutableListOf<ExerciseRef>()
         val themes = body.optJSONArray("themes") ?: return emptyList()
         for (t in 0 until themes.length()) {
             val theme = themes.optJSONObject(t) ?: continue
+            val themeId = theme.optId("id")
             val longreads = theme.optJSONArray("longreads") ?: continue
             for (l in 0 until longreads.length()) {
                 val longread = longreads.optJSONObject(l) ?: continue
@@ -114,6 +125,9 @@ object LmsParse {
                         kind = activity?.optString("name").orEmpty(),
                         deadline = ex.optInstant("deadline"),
                         maxScore = ex.optDoubleOrNull("maxScore"),
+                        weight = activity?.optDoubleOrNull("weight"),
+                        themeId = themeId,
+                        courseArchived = courseArchived,
                     )
                 }
             }
