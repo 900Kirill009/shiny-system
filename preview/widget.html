@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CU Дедлайны — макет виджетов</title>
+<style>
+  :root {
+    --bg:#FFFFFF; --text:#0F172A; --muted:#64748B; --accent:#2563EB;
+    --urgent:#DC2626; --ok:#15803D; --chip:#EFF6FF; --stroke:#E2E8F0;
+    --wall:#1E2430;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111827; --text:#F8FAFC; --muted:#94A3B8; --accent:#60A5FA;
+            --urgent:#F87171; --ok:#4ADE80; --chip:#1E293B; --stroke:#334155;
+            --wall:#0B1220; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin:0; min-height:100vh; background:var(--wall); color:var(--text);
+    font:14px/1.35 -apple-system, "Segoe UI", Roboto, sans-serif;
+    display:flex; flex-direction:column; align-items:center; gap:28px; padding:32px 16px 48px;
+  }
+  h1 { font-size:16px; font-weight:600; color:#cbd5e1; margin:0; letter-spacing:.2px; }
+  .note { color:#94a3b8; font-size:12px; margin:-18px 0 0; }
+  .screen { display:flex; flex-wrap:wrap; gap:20px; align-items:flex-start; justify-content:center; width:100%; max-width:540px; }
+
+  .widget {
+    background:var(--bg); border:1px solid var(--stroke); border-radius:20px;
+    padding:10px; display:flex; flex-direction:column; gap:2px;
+  }
+  .w-deadlines { width:100%; max-width:320px; }
+  .w-status { width:100%; max-width:160px; }
+
+  .head { display:flex; align-items:center; justify-content:space-between; }
+  .head h2 { font-size:15px; font-weight:700; margin:0; }
+  .refresh { width:22px; height:22px; opacity:.55; }
+  .updated { font-size:10px; color:var(--muted); margin-bottom:3px; }
+
+  .row { display:flex; align-items:center; gap:6px; padding:2px 0; }
+  .row .grow { flex:1; min-width:0; }
+  .title { font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sub { font-size:10px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chip { background:var(--chip); border-radius:8px; padding:2px 6px; text-align:right; }
+  .chip .left { font-size:11px; font-weight:700; color:var(--accent); white-space:nowrap; }
+  .chip .state { font-size:10px; color:var(--muted); white-space:nowrap; }
+  .overdue .chip .left { color:var(--urgent); }
+  .done .chip .left { color:var(--ok); }
+
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:4px 8px; margin-top:6px; }
+  .num { font-size:18px; font-weight:700; line-height:1.1; }
+  .num.bad { color:var(--urgent); }
+  .num.good { color:var(--ok); }
+  .lbl { font-size:10px; color:var(--muted); }
+  .nearest { font-size:10px; color:var(--muted); padding-top:6px; }
+</style>
+</head>
+<body>
+  <h1>Макет виджетов на домашнем экране</h1>
+  <p class="note">Данные в макете примерные — только для проверки вёрстки.</p>
+
+  <div class="screen">
+    <section class="widget w-deadlines" aria-label="Виджет дедлайнов">
+      <div class="head">
+        <h2>Дедлайны</h2>
+        <img class="refresh" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2364748B' d='M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-8 8s3.58 8 8 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'/%3E%3C/svg%3E">
+      </div>
+      <div class="updated">обновлено 12:31 · 4 мин назад</div>
+
+      <div class="row overdue">
+        <div class="grow">
+          <div class="title">Домашка 3: регрессия</div>
+          <div class="sub">Введение в машинное обучение · Домашнее задание</div>
+        </div>
+        <div class="chip"><div class="left">просрочено 2 дня</div><div class="state">просрочено</div></div>
+      </div>
+
+      <div class="row">
+        <div class="grow">
+          <div class="title">Проект: дашборд по данным</div>
+          <div class="sub">Анализ данных · Проект</div>
+        </div>
+        <div class="chip"><div class="left">5 часов</div><div class="state">в работе</div></div>
+      </div>
+
+      <div class="row">
+        <div class="grow">
+          <div class="title">Эссе по экономике</div>
+          <div class="sub">Микроэкономика · Эссе</div>
+        </div>
+        <div class="chip"><div class="left">3 дня</div><div class="state">не начато</div></div>
+      </div>
+
+      <div class="row done">
+        <div class="grow">
+          <div class="title">Лабораторная 2</div>
+          <div class="sub">Программирование · Лабораторная</div>
+        </div>
+        <div class="chip"><div class="left">8/10</div><div class="state">оценено</div></div>
+      </div>
+    </section>
+
+    <section class="widget w-status" aria-label="Виджет статусов">
+      <div class="head">
+        <h2>Статусы</h2>
+        <img class="refresh" alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%2364748B' d='M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-8 8s3.58 8 8 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z'/%3E%3C/svg%3E">
+      </div>
+      <div class="updated">обновлено 12:31</div>
+
+      <div class="grid">
+        <div><div class="num">6</div><div class="lbl">не начато</div></div>
+        <div><div class="num bad">1</div><div class="lbl">просрочено</div></div>
+        <div><div class="num">2</div><div class="lbl">в работе</div></div>
+        <div><div class="num good">1</div><div class="lbl">на проверке</div></div>
+      </div>
+
+      <div class="nearest">ближайший: 30 нояб 17:00 · 5 часов</div>
+    </section>
+  </div>
+</body>
+</html>
